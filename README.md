@@ -217,7 +217,8 @@ src/
     ├── backup-crypto.ts    # AES-256-GCM + scrypt for encrypted backups
     ├── backup.ts           # Backup file read/write
     ├── rate-limit.ts       # In-memory rate limiter (used on decrypt attempts)
-    ├── audit.ts            # Audit log writer + reader
+    ├── audit.ts            # Audit log writer + reader; caps routine terminal events separately
+    ├── terminal-audit.ts   # Allowlist for audit events sent by the Electron main process
     ├── ssh-keygen.ts       # ed25519 key generator
     ├── electerm-import.ts  # Electerm bookmarks importer
     └── ssh-config.ts       # ~/.ssh/config parser
@@ -226,6 +227,7 @@ electron/
 ├── main.js                                # Electron entry — spawns Next, opens BrowserWindow
 ├── preload.js                             # Typed bridge exposed to the page
 ├── pty-manager.js                         # Built-in terminal: owns the ssh ptys
+├── lib/audit-client.js                    # Sends terminal audit events to Next, which owns the database
 ├── lib/host-key.js                        # Changed host keys: decides which saved key may be removed
 ├── build/icon.icns                        # App icon
 └── build/entitlements.mac.plist           # Hardened Runtime entitlements
