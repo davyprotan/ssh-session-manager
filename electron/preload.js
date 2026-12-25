@@ -30,6 +30,13 @@ const sshTerm = {
   /** Kill the pty. */
   close: (handle) => ipcRenderer.invoke('sshterm:close', { handle }),
 
+  /** Details of the changed host key that ended this pty (saved vs. new fingerprint). */
+  hostKeyInfo: (handle) => ipcRenderer.invoke('sshterm:host-key-info', { handle }),
+
+  /** Remove that saved key. `oldFingerprint` must be the one shown to the user. */
+  removeHostKey: (handle, oldFingerprint) =>
+    ipcRenderer.invoke('sshterm:remove-host-key', { handle, oldFingerprint }),
+
   /**
    * Subscribe to pty output. Calls `onData(Uint8Array)` for each chunk.
    * Returns an unsubscribe function.
