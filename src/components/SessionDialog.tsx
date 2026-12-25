@@ -13,6 +13,7 @@ import ProfilePicker from "./ProfilePicker";
 import ProfileDialog from "./ProfileDialog";
 import type { Profile, Session, Folder } from "@/lib/types";
 import { COLOR_HEX, type ProfileColor } from "@/lib/profile-colors";
+import type { SessionPrefill } from "@/lib/use-host-launch";
 import { suggestProfileForHost, type SuggestResult } from "@/lib/profile-suggest";
 
 interface Props {
@@ -22,8 +23,8 @@ interface Props {
   // to e.g. auto-open the passwordless setup for new password-auth sessions.
   onSave: (saved?: Session, isNew?: boolean) => void;
   session?: Session | null;
-  /** Create mode only: host/port to start with. */
-  prefill?: { host: string; port?: number } | null;
+  /** Create mode only: values to start with. */
+  prefill?: SessionPrefill | null;
   profiles: Profile[];
   folders: Folder[];
   /** All other saved sessions — used to suggest a profile based on hostname pattern. */
@@ -39,6 +40,7 @@ export default function SessionDialog({ open, onClose, onSave, session, prefill,
   const [profileId, setProfileId] = useState<number | null>(null);
   const [folderId, setFolderId] = useState<string>("");
   const [jumpHost, setJumpHost] = useState("");
+  const [username, setUsername] = useState("");
   const [notes, setNotes] = useState("");
   const [tagInput, setTagInput] = useState("");
   const [tags, setTags] = useState<string[]>([]);
@@ -61,6 +63,7 @@ export default function SessionDialog({ open, onClose, onSave, session, prefill,
       setProfileId(session.profile_id);
       setFolderId(session.folder_id ? String(session.folder_id) : "");
       setJumpHost(session.jump_host || "");
+      setUsername(session.username || "");
       setNotes(session.notes || "");
       setTags(JSON.parse(session.tags || "[]"));
     } else {
@@ -68,9 +71,10 @@ export default function SessionDialog({ open, onClose, onSave, session, prefill,
       setHost(prefill?.host ?? "");
       setPort(String(prefill?.port ?? 22));
       const defaultProfile = profiles.find(p => p.is_default) || profiles[0];
-      setProfileId(defaultProfile?.id ?? null);
+      setProfileId(prefill?.manual ? null : defaultProfile?.id ?? null);
       setFolderId("");
       setJumpHost("");
+      setUsername(prefill?.username ?? "");
       setNotes("");
       setTags([]);
     }
@@ -92,10 +96,11 @@ export default function SessionDialog({ open, onClose, onSave, session, prefill,
       allSessions.map((s) => ({ host: s.host, profile_id: s.profile_id })),
     );
     setSuggestion(r);
-    if (!userPickedProfile && r.profileId != null) {
+    // "Enter credentials" in the launcher was a choice too — keep it.
+    if (!userPickedProfile && !prefill?.manual && r.profileId != null) {
       setProfileId(r.profileId);
     }
-  }, [host, allSessions, session, userPickedProfile]);
+  }, [host, allSessions, session, prefill, userPickedProfile]);
 
   function pickProfile(id: number | null) {
     setProfileId(id);
@@ -141,6 +146,7 @@ export default function SessionDialog({ open, onClose, onSave, session, prefill,
       profile_id: profileId,
       folder_id: folderId ? parseInt(folderId) : null,
       jump_host: jumpHost.trim() || null,
+      username: profileId == null ? username.trim() || null : null,
       notes,
       tags,
     };
@@ -150,7 +156,11 @@ export default function SessionDialog({ open, onClose, onSave, session, prefill,
       body: JSON.stringify(body),
     });
     setSaving(false);
-    if (!res.ok) { setError("Failed to save session."); return; }
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      setError(err.error ? `Failed to save session: ${err.error}` : "Failed to save session.");
+      return;
+    }
     const saved: Session | undefined = await res.json().catch(() => undefined);
     onSave(saved, !session);
     onClose();
@@ -209,7 +219,7 @@ export default function SessionDialog({ open, onClose, onSave, session, prefill,
                   </span>
                 )}
               </div>
-              {!session && suggestion && suggestion.profileId != null && (
+              {!session && suggestion && suggestion.profileId != null && (!prefill?.manual || userPickedProfile) && (
                 <div className="flex items-start gap-2 rounded-lg px-2.5 py-1.5 text-[11.5px]" style={{
                   background: "color-mix(in srgb, var(--accent) 8%, transparent)",
                   color: "var(--muted-fg)",
@@ -231,6 +241,27 @@ export default function SessionDialog({ open, onClose, onSave, session, prefill,
                 showNoneOption
                 suggestedId={!session ? suggestion?.profileId ?? null : null}
               />
+              {profileId === null && (
+                <div className="space-y-1.5 pt-1">
+                  <Label htmlFor="session-username" className="text-[12.5px] font-semibold" style={{ color: "var(--muted-fg)" }}>
+                    Username <span className="font-normal" style={{ color: "var(--subtle-fg)" }}>(optional)</span>
+                  </Label>
+                  <Input
+                    id="session-username"
+                    placeholder="Leave blank for ssh’s default"
+                    value={username}
+                    onChange={e => setUsername(e.target.value)}
+                    spellCheck={false}
+                    autoCapitalize="off"
+                    autoCorrect="off"
+                    autoComplete="off"
+                    className="font-mono"
+                  />
+                  <p className="text-[11.5px]" style={{ color: "var(--subtle-fg)" }}>
+                    If a password is needed, ssh asks for it in the terminal. It isn’t saved.
+                  </p>
+                </div>
+              )}
             </div>
 
             {/* Folder + Jump host */}

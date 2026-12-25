@@ -22,6 +22,7 @@ import dynamic from "next/dynamic";
 import type { OpenTerminal } from "@/components/TerminalPane";
 import CompactSessionList from "@/components/CompactSessionList";
 import HostLauncher, { type LaunchRequest } from "@/components/HostLauncher";
+import type { SessionPrefill } from "@/lib/use-host-launch";
 import HeaderHostBar from "@/components/HeaderHostBar";
 
 // xterm.js touches `self` at module-load. Skip SSR so the build doesn't
@@ -56,7 +57,7 @@ export default function Home() {
   const [editingSession, setEditingSession] = useState<Session | null>(null);
   // Host/port to pre-fill when the session dialog opens in create mode
   // (from the terminal launcher's "More options…").
-  const [sessionPrefill, setSessionPrefill] = useState<{ host: string; port?: number } | null>(null);
+  const [sessionPrefill, setSessionPrefill] = useState<SessionPrefill | null>(null);
   const [profileDialogOpen, setProfileDialogOpen] = useState(false);
   const [editingProfile, setEditingProfile] = useState<Profile | null>(null);
   const [quickConnectOpen, setQuickConnectOpen] = useState(false);
@@ -668,7 +669,7 @@ export default function Home() {
                         const res = await fetch("/api/sessions", {
                           method: "POST",
                           headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ name: e.host, host: e.host, port: e.port, profile_id: e.profile_id, jump_host: e.jump_host, tags: [] }),
+                          body: JSON.stringify({ name: e.host, host: e.host, port: e.port, profile_id: e.profile_id, username: e.username, jump_host: e.jump_host, tags: [] }),
                         });
                         if (res.ok) { toast.success(`Saved "${e.host}"`); fetchSessions(); fetchHistory(); }
                         else toast.error("Failed to save");

@@ -14,7 +14,7 @@ Sessions open in the built-in terminal, in tabs inside the app, and saved passwo
 - **Color tags** on profiles (cyan / green / amber / purple / pink / rose) — surface the same color on session cards that use them
 - **Visual profile picker** — when creating a session, profiles appear as cards (not a dropdown). Inline "+ New profile" — no need to switch tabs
 - **Quick Connect** — type a host in the header field (⌘T / Ctrl+Shift+T) and pick how to connect, with no dialog first. Accepts `host`, `host:port` and `user@host`. Also on the empty-tab launcher
-- **Connect without a profile** — choose **Enter credentials** and ssh asks for the password in the terminal; nothing is saved or auto-filled
+- **Connect without a profile** — choose **Enter credentials** and ssh asks for the password in the terminal; nothing is saved or auto-filled. Saved sessions can also skip the profile and keep just a username
 - **Changed host keys** — when a host's key no longer matches the saved one, the built-in terminal shows both fingerprints and can remove the old key after you confirm. ssh still asks you to accept the new one
 - **Folders** for organizing sessions, with optional color
 - **Jump host (ProxyJump)** support per session

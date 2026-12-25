@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+### New: username for sessions without a profile
+
+- The session window has an optional **Username** when **No profile** is
+  selected. It is saved with the session and used by both the built-in and
+  external terminal, backups, import, duplicate and the `~/.ssh/config` export.
+- **More options…** keeps the username typed in the host field.
+
 ## [0.9.49] — 2026-12-25
 
 ### New: handle changed SSH host keys

@@ -31,9 +31,9 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 
   const db = getDb();
   db.prepare(`
-    UPDATE sessions SET name=?, host=?, port=?, profile_id=?, folder_id=?, jump_host=?, tags=?, notes=?, updated_at=datetime('now')
+    UPDATE sessions SET name=?, host=?, port=?, profile_id=?, folder_id=?, jump_host=?, username=?, tags=?, notes=?, updated_at=datetime('now')
     WHERE id=?
-  `).run(input.name, input.host, input.port, input.profile_id, input.folder_id, input.jump_host, JSON.stringify(input.tags), input.notes, idNum);
+  `).run(input.name, input.host, input.port, input.profile_id, input.folder_id, input.jump_host, input.username, JSON.stringify(input.tags), input.notes, idNum);
 
   const session = db.prepare(`${SELECT_JOINED} WHERE s.id = ?`).get(idNum);
   return NextResponse.json(session);

@@ -34,7 +34,7 @@ export default function SessionCard({ session, onEdit, onDelete, onConnect, onCl
   const accent = session.profile_color ? COLOR_HEX[session.profile_color as ProfileColor] || COLOR_HEX.cyan : COLOR_HEX.cyan;
 
   function copyCommand() {
-    const user = session.profile_username;
+    const user = session.profile_username || session.username;
     const target = user ? `${user}@${session.host}` : session.host;
     const portFlag = session.port !== 22 ? ` -p ${session.port}` : "";
     navigator.clipboard.writeText(`ssh${portFlag} ${target}`);
@@ -123,8 +123,15 @@ export default function SessionCard({ session, onEdit, onDelete, onConnect, onCl
             <span className="text-[12.5px] font-mono truncate" style={{ color: "var(--muted-fg)" }}>{session.profile_username}</span>
           </div>
         ) : (
-          <div className="flex items-center gap-1.5 rounded-md px-2 py-1 w-fit" style={{ border: "1px dashed var(--border)" }}>
+          <div className="flex items-center gap-1.5 rounded-md px-2 py-1 w-fit max-w-full" style={{ border: "1px dashed var(--border)" }}>
             <span className="text-[12.5px] italic" style={{ color: "var(--subtle-fg)" }}>No profile</span>
+            {session.username && (
+              <>
+                <span style={{ color: "var(--subtle-fg)", fontSize: "10px" }}>·</span>
+                <UserRound className="h-3 w-3 shrink-0" style={{ color: "var(--subtle-fg)" }} />
+                <span className="text-[12.5px] font-mono truncate" style={{ color: "var(--muted-fg)" }}>{session.username}</span>
+              </>
+            )}
           </div>
         )}
 

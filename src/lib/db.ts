@@ -18,7 +18,7 @@ const DB_PATH = path.join(DATA_DIR, 'sessions.db');
 const BACKUPS_DIR = path.join(DATA_DIR, 'backups');
 
 /** Current schema version. Bump only when adding/changing columns or tables. */
-const SCHEMA_VERSION = 7;
+const SCHEMA_VERSION = 8;
 
 if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
@@ -134,6 +134,7 @@ function migrate(db: Database.Database) {
       profile_id INTEGER REFERENCES profiles(id) ON DELETE SET NULL,
       folder_id INTEGER REFERENCES folders(id) ON DELETE SET NULL,
       jump_host TEXT,
+      username TEXT,
       tags TEXT NOT NULL DEFAULT '[]',
       notes TEXT,
       last_connected_at TEXT,
@@ -194,6 +195,8 @@ function migrate(db: Database.Database) {
   ensureColumn(db, 'profiles', 'password_enc', 'password_enc BLOB');
   ensureColumn(db, 'sessions', 'folder_id', 'folder_id INTEGER REFERENCES folders(id) ON DELETE SET NULL');
   ensureColumn(db, 'sessions', 'jump_host', 'jump_host TEXT');
+  // v8: login name for sessions without a profile (NULL = ssh's default).
+  ensureColumn(db, 'sessions', 'username', 'username TEXT');
 
   // Persist the schema version so we know what was last applied.
   db.pragma(`user_version = ${SCHEMA_VERSION}`);

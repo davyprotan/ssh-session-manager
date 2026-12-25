@@ -9,6 +9,7 @@ interface SessionRow {
   profile_id: number | null;
   folder_id: number | null;
   jump_host: string | null;
+  username: string | null;
   tags: string;
   notes: string | null;
 }
@@ -36,9 +37,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
 
   const result = db.prepare(`
-    INSERT INTO sessions (name, host, port, profile_id, folder_id, jump_host, tags, notes)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(name, original.host, original.port, original.profile_id, original.folder_id, original.jump_host, original.tags, original.notes);
+    INSERT INTO sessions (name, host, port, profile_id, folder_id, jump_host, username, tags, notes)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(name, original.host, original.port, original.profile_id, original.folder_id, original.jump_host, original.username, original.tags, original.notes);
 
   const session = db.prepare(`
     SELECT s.*, p.name as profile_name, p.username as profile_username, p.auth_type as profile_auth_type, p.color as profile_color,

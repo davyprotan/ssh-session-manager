@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Zap, Bookmark, SlidersHorizontal, Plus, Loader2, KeyRound } from "lucide-react";
 import { COLOR_HEX, type ProfileColor } from "@/lib/profile-colors";
-import { useHostLaunch, type LaunchRequest, type Reach, type ProfileChoice } from "@/lib/use-host-launch";
+import { useHostLaunch, type SessionPrefill, type LaunchRequest, type Reach, type ProfileChoice } from "@/lib/use-host-launch";
 import type { HistoryEntry, Profile, Session } from "@/lib/types";
 
 export type { LaunchRequest } from "@/lib/use-host-launch";
@@ -20,7 +20,7 @@ interface Props {
   focusRequest?: number;
   onQuickConnect: (req: LaunchRequest) => void;
   onSaveAndConnect: (req: LaunchRequest) => Promise<boolean>;
-  onMoreOptions: (prefill: { host: string; port?: number }) => void;
+  onMoreOptions: (prefill: SessionPrefill) => void;
   onNewProfile: () => void;
 }
 
@@ -124,7 +124,7 @@ export default function HostLauncher({
           />
           <ActionButton
             disabled={!h.parsed}
-            onClick={() => h.parsed && onMoreOptions({ host: h.parsed.host, port: h.parsed.port })}
+            onClick={() => h.prefill && onMoreOptions(h.prefill)}
             icon={<SlidersHorizontal className="h-[15px] w-[15px]" />}
             title="More options…"
             hint="Jump host, tags, folder"

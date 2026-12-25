@@ -88,6 +88,13 @@ describe("generateSshConfigBlock", () => {
     expect(b).toMatch(/^    Port 2222$/m);
   });
 
+  it("uses the session's own username only without a profile", () => {
+    const base = { name: "x", host: "h.example.com", port: 22, username: "alice" };
+    expect(gen([base])).toMatch(/^    User alice$/m);
+    expect(gen([{ ...base, profile: { username: "root", auth_type: "key" } }])).toMatch(/^    User root$/m);
+    expect(gen([{ ...base, username: "a b" }])).not.toMatch(/User/);
+  });
+
   it("emits ProxyJump when jump_host is set", () => {
     const out = gen([{
       name: "behind-bastion",

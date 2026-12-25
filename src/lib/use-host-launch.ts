@@ -19,6 +19,15 @@ export interface LaunchRequest {
   username?: string;
 }
 
+/** What "More options…" hands to the session dialog. */
+export interface SessionPrefill {
+  host: string;
+  port?: number;
+  /** Start on "No profile", with this username. */
+  manual?: boolean;
+  username?: string;
+}
+
 /** Profile selection: a profile id, or "manual" (enter credentials yourself). */
 export type ProfileChoice = number | "manual";
 
@@ -97,6 +106,12 @@ export function useHostLaunch(profiles: Profile[], sessions: Session[]) {
       ? { host: parsed.host, port: parsed.port, profileId: null, username: (parsed.user ?? manualUser).trim() || undefined }
       : { host: parsed.host, port: parsed.port, profileId };
 
+  const prefill: SessionPrefill | null = !request
+    ? null
+    : manual
+      ? { host: request.host, port: request.port, manual: true, username: request.username }
+      : { host: request.host, port: request.port };
+
   return {
     input, setInput, parsed, invalid,
     choice, manual, profileId, suggestedProfileId,
@@ -105,7 +120,7 @@ export function useHostLaunch(profiles: Profile[], sessions: Session[]) {
     /** Manual mode: username field (hidden when typed as user@host). */
     manualUser, setManualUser,
     needsManualUser: manual && !parsed?.user,
-    reach, request,
+    reach, request, prefill,
     /** The typed user@ matches no profile — ssh will use the profile's user. */
     userMismatch: !manual && !!parsed?.user && !profiles.some((p) => p.username === parsed.user),
   };

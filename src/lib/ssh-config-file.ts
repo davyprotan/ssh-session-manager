@@ -39,6 +39,7 @@ function loadExportSessions(): ExportSession[] {
   const rows = db.prepare(`
     SELECT
       s.name AS s_name, s.host AS s_host, s.port AS s_port, s.jump_host AS s_jump_host,
+      s.username AS s_username,
       p.username AS p_username, p.auth_type AS p_auth_type, p.key_path AS p_key_path,
       p.port AS p_port, p.agent_forwarding AS p_agent_forwarding, p.compression AS p_compression,
       p.server_alive_interval AS p_server_alive_interval, p.extra_args AS p_extra_args,
@@ -53,6 +54,7 @@ function loadExportSessions(): ExportSession[] {
     host: String(r.s_host),
     port: Number(r.s_port) || 22,
     jump_host: r.s_jump_host as string | null,
+    username: r.s_username as string | null,
     profile: r.p_username == null ? null : {
       username: String(r.p_username),
       auth_type: String(r.p_auth_type) as "password" | "key" | "key_with_passphrase",
