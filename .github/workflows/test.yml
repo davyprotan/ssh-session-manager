@@ -1,0 +1,53 @@
+name: Test
+
+# Checks every pull request, and main after each merge: unit tests, types, lint.
+# Lint warnings are reported but only errors fail the job.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      # keytar links against libsecret, which the Ubuntu runner doesn't include.
+      - name: Install libsecret
+        run: sudo apt-get update && sudo apt-get install -y libsecret-1-0
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Some tests open a real SQLite database, and a native module that didn't
+      # install properly is easier to diagnose here than from a test failure.
+      - name: Check native modules load
+        run: |
+          node -e "new (require('better-sqlite3'))(':memory:').prepare('select 1').get(); console.log('better-sqlite3 ok')"
+          node -e "require('node-pty'); console.log('node-pty ok')"
+          node -e "require('keytar'); console.log('keytar ok')"
+
+      - name: Run tests
+        run: npm test
+
+      - name: Check types
+        run: npx tsc --noEmit
+
+      - name: Lint
+        run: npm run lint
