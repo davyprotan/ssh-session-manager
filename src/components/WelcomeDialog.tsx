@@ -37,12 +37,12 @@ export default function WelcomeDialog({ open, onClose }: Props) {
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-[14px] font-semibold" style={{ color: "var(--foreground)" }}>
-                Your passwords live in the OS keychain
+                Your passwords are encrypted on this computer
               </p>
               <p className="text-[12.5px] mt-1" style={{ color: "var(--muted-fg)" }}>
-                Saved passwords and key passphrases never touch the database — they go straight into{" "}
-                <span className="font-mono" style={{ color: "var(--foreground)" }}>Keychain Access</span> on macOS,
-                where SSH Manager can read them and nothing else can.
+                Saved passwords and key passphrases are encrypted before they&apos;re stored. On macOS the key is kept in
+                your <span className="font-mono" style={{ color: "var(--foreground)" }}>Keychain</span>, so other
+                apps can&apos;t read them without your permission.
               </p>
             </div>
           </div>
