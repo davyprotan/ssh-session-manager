@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.9.49] — 2026-12-25
+
+### New: handle changed SSH host keys
+
+- When a host's key no longer matches the saved one, the built-in terminal now
+  shows both fingerprints and stops auto-reconnecting.
+- **Remove old key and reconnect…** clears the old key after you confirm. The
+  previous file is kept as `known_hosts.old`, and ssh still asks you to accept
+  the new key.
+
+### New: connect without saving a host or profile
+
+- A host field in the header (⌘T, or Ctrl+Shift+T on Windows/Linux) and an
+  empty-tab launcher let you type a host and connect right away.
+- **Enter credentials** connects without a profile; ssh asks for the password
+  in the terminal.
+
+### Fix: terminal focus
+
+- Opening or selecting a session now puts the keyboard focus in its terminal.
+
 ## [0.9.48] — 2026-07-26
 
 ### Fix: Windows release build
