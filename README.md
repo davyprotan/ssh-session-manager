@@ -1,10 +1,10 @@
 # SSH Manager
 
-A local-first desktop app for managing SSH sessions and credential profiles. Built as a replacement for Termius / Electerm — focused on **clean credential management** and **fast connection launching**, not on being yet another embedded terminal.
+A local-first desktop app for managing SSH sessions and credential profiles. Built as a replacement for Termius / Electerm — focused on **clean credential management** and **fast connection launching**.
 
-When you click Connect, it opens iTerm2 (or Terminal.app as fallback) with the right `ssh` command. Your existing terminal of choice does what it does best; this app handles everything around it.
+Sessions open in the built-in terminal, in tabs inside the app, and saved passwords can be filled in for you. Prefer your own terminal? Any saved session can open in iTerm2 (or Terminal.app as fallback) from its menu instead.
 
-![themes](https://img.shields.io/badge/themes-10-22d3ee) ![security](https://img.shields.io/badge/CSP%20%2B%20origin%20guards-green) ![storage](https://img.shields.io/badge/Keychain%20only-blue) ![tests](https://img.shields.io/badge/tests-49-success) ![build](https://github.com/davyprotan/ssh-session-manager/actions/workflows/release.yml/badge.svg)
+![themes](https://img.shields.io/badge/themes-10-22d3ee) ![security](https://img.shields.io/badge/CSP%20%2B%20origin%20guards-green) ![storage](https://img.shields.io/badge/passwords-encrypted-blue) ![tests](https://img.shields.io/badge/tests-vitest-success) ![build](https://github.com/davyprotan/ssh-session-manager/actions/workflows/release.yml/badge.svg)
 
 ---
 
@@ -31,8 +31,8 @@ When you click Connect, it opens iTerm2 (or Terminal.app as fallback) with the r
 Defense-in-depth across credential storage, IPC, and HTTP boundaries.
 
 #### Credential storage
-- **Passwords stored in OS keychain only** (macOS Keychain / Windows Credential Vault / libsecret) via `keytar`. The app **refuses** to persist secrets in plaintext — if the keychain is unreachable, profile create/update/import/restore returns 503 instead of falling back to SQLite
-- **One-shot migration** moves any legacy plaintext rows into the keychain on next startup (audit-logged as `profile.password_migrated`); the `password` column is then nulled
+- **Passwords are encrypted, with the key in the OS keychain.** Electron's `safeStorage` encrypts each password, and only the ciphertext is stored in the local SQLite database. On macOS the encryption key is held in the Keychain. The app **refuses** to persist secrets in plaintext — if encryption is unavailable, profile create/update/import/restore returns 503
+- **One-shot migration** moves any legacy plaintext rows to encrypted storage (audit-logged as `profile.password_migrated`); the `password` column is then nulled
 
 #### Network / API boundary
 - **127.0.0.1 only** — Next.js bound to loopback, never reachable from your LAN
@@ -48,7 +48,7 @@ Defense-in-depth across credential storage, IPC, and HTTP boundaries.
 
 #### Command construction
 - **Argv-based SSH builder** with strict regexes — hostnames, ports, key paths, usernames each have safe-character allowlists. `extra_args` allowlisted to `-o Key[=Value]` only (valueless flags like `-o VisualHostKey` permitted)
-- **Connect launches an executable `.command` file, not a shell command line.** `/api/connect` writes the `ssh` invocation to a short-lived `~/.ssh-manager/launch-<token>.command` script (file mode `0700`, in a `0700` directory) and opens it with `execFile('open', …)` (no shell). The argv *is* interpolated into that script, but every element is wrapped with the canonical POSIX single-quote escape — single quotes around the value, any embedded `'` rewritten as `'\''` — so spaces, `$`, backticks, `;`, quotes, and newlines are all treated literally. The argv builder's allowlists already reject shell metacharacters upstream, so the quoting is defense-in-depth (and the layer that safely carries legitimate spaces in key paths)
+- **Opening in iTerm / Terminal.app launches an executable `.command` file, not a shell command line.** `/api/connect` writes the `ssh` invocation to a short-lived `~/.ssh-manager/launch-<token>.command` script (file mode `0700`, in a `0700` directory) and opens it with `execFile('open', …)` (no shell). The argv *is* interpolated into that script, but every element is wrapped with the canonical POSIX single-quote escape — single quotes around the value, any embedded `'` rewritten as `'\''` — so spaces, `$`, backticks, `;`, quotes, and newlines are all treated literally. The argv builder's allowlists already reject shell metacharacters upstream, so the quoting is defense-in-depth (and the layer that safely carries legitimate spaces in key paths)
 - **`ssh-copy-id` is dispatched via AppleScript positional argv.** `/api/keys/copy-id` invokes `osascript` with `execFile` (no shell) and passes the command as a positional `argv` argument (`on run argv`) — never interpolated into the AppleScript source, so quote/backslash/newline bytes can't break out of it. The command string carried inside is itself single-quote-escaped for the shell that iTerm/Terminal then runs
 - **`/api/validate-key`** sandboxed to `~/.ssh/` only
 
@@ -60,7 +60,7 @@ Defense-in-depth across credential storage, IPC, and HTTP boundaries.
 #### Audit log
 - Every sensitive operation (profile create/delete, secret reveal, backup export/import/restore, plaintext migration, built-in terminal open/exit, password auto-fill, saved host key removal) is recorded in a local `audit_log` SQLite table, viewable in **Settings → Recent activity**
 
-See `src/lib/api-guard.ts`, `src/lib/ssh-command.ts`, `src/lib/validators.ts`, `src/lib/backup-crypto.ts`, `src/lib/rate-limit.ts`, and `src/lib/audit.ts` for the implementations. Test coverage in `src/lib/*.test.ts` (49 tests).
+See `src/lib/api-guard.ts`, `src/lib/ssh-command.ts`, `src/lib/validators.ts`, `src/lib/backup-crypto.ts`, `src/lib/rate-limit.ts`, and `src/lib/audit.ts` for the implementations. Tests sit next to the code in `src/lib/` and `electron/`; run them with `npm test`.
 
 ---
 
@@ -141,7 +141,7 @@ If, after a reboot or re-login, you see one or more Terminal.app windows showing
 
 How to stop it:
 
-- **Use the built-in terminal** (the default **Connect** action). It runs in-app and is never part of macOS window restoration, so it can't hit this. This is the recommended path.
+- **Use the built-in terminal** (the default in the desktop app). It runs in-app and is never part of macOS window restoration, so it can't hit this. This is the recommended path.
 - **If you prefer Terminal.app**, set **Terminal → Settings → Profiles → Shell → "When the shell exits"** to **"Close the window"** (or "Close if the shell exited cleanly"). Terminal then closes the window itself when SSH ends, so dead SSH windows never linger to be restored.
 - **Or** turn off restoration entirely: **Terminal → Settings → General → uncheck "Reopen windows when logging back in"** (and/or the system setting in **System Settings → Desktop & Dock**).
 
@@ -162,9 +162,11 @@ When you double-click `SSH Manager.app`:
 3. Once the server responds, it opens a `BrowserWindow` pointing at `http://127.0.0.1:3005`
 4. Cmd+Q quits the app and stops the bundled server cleanly
 
-Your data lives in **`~/.ssh-session-manager/sessions.db`** (SQLite). Your passwords (if any) live in the **macOS Keychain** under service `SSH Manager`.
+Your data lives in **`~/.ssh-session-manager/sessions.db`** (SQLite). Saved passwords are stored there too, encrypted with a key held in the **macOS Keychain**.
 
-When you click **Connect**, the server writes the `ssh` invocation to a short-lived executable `~/.ssh-manager/launch-<token>.command` script and opens it with `open` (`execFile`, no shell). iTerm2 (or Terminal.app, as fallback) runs that script in a fresh window; it runs `ssh` directly and exits when the session ends. The actual terminal session lives in your terminal app — scrollback, output, search, etc. are handled there. (The separate "set up key-based auth" action does still use `osascript` to run `ssh-copy-id`.)
+Opening a session in the **built-in terminal** makes the Electron main process ask the server for a validated `ssh` argument list, then run `ssh` directly in a pseudo-terminal (`node-pty`, no shell). Output is drawn with xterm.js.
+
+**Open in iTerm / Terminal.app** instead makes the server write the `ssh` invocation to a short-lived executable `~/.ssh-manager/launch-<token>.command` script and open it with `open` (`execFile`, no shell). Your terminal app runs the script in a fresh window and handles scrollback, search and so on. (The separate "set up key-based auth" action uses `osascript` to run `ssh-copy-id`.)
 
 ---
 
@@ -210,7 +212,7 @@ src/
     ├── types.ts            # Shared types (client+server)
     ├── profile-colors.ts   # Color palette constants
     ├── themes.ts           # 10 theme definitions
-    ├── keychain.ts         # OS keychain via keytar (server-only)
+    ├── keychain.ts         # Encrypted credential storage via Electron safeStorage (server-only)
     ├── ssh-command.ts      # Strict argv builder for the ssh command
     ├── api-guard.ts        # Origin/Referer + token enforcement
     ├── validators.ts       # POST/PUT body validators
@@ -243,7 +245,8 @@ vitest.config.ts                # Test runner config
 - **React 19** + **TypeScript**
 - **Tailwind CSS v4** + **shadcn/ui** (base-ui flavour)
 - **better-sqlite3** for storage
-- **keytar** for macOS Keychain
+- **Electron `safeStorage`** for password encryption (`keytar` remains only to migrate old entries)
+- **xterm.js** + **node-pty** for the built-in terminal
 - **Electron 41** for the desktop wrapper
 - **electron-builder** for installers
 
@@ -279,10 +282,10 @@ For personal use this is overkill. The current ad-hoc signing is fine.
 
 ## Architecture decisions
 
-- **Local Next.js server, not pure Electron renderer code.** Keeps SQLite + Keychain access in one process and avoids IPC. Cost: ~5 sec cold start on first launch.
-- **No embedded terminal.** Re-implementing xterm.js + node-pty + an SSH client would 5× the surface area of the project. iTerm2 / Terminal.app already do this perfectly. The app generates the right `ssh` command and lets your terminal handle the rest.
-- **OS keychain over symmetric encryption with a master password.** OS-level secret storage is harder to misuse and integrates with biometric unlock. The app *refuses* the plaintext fallback path entirely — if the keychain is unreachable, profile saves return 503.
-- **Two terminal-launch paths, both shell-injection-hardened.** *Connect* writes the `ssh` command to an executable `.command` file and launches it with `open` (no shell); each argv element is single-quote-escaped (canonical POSIX `'\''`) before it goes into the script, on top of an argv builder that already allowlists every field. *Set up key-based auth* (`ssh-copy-id`) instead passes its command to `osascript` as a positional `argv` argument, never interpolated into the AppleScript source. Both avoid concatenating untrusted bytes into a command line.
+- **Local Next.js server, not pure Electron renderer code.** Keeps SQLite access and input validation in one place. The Electron main process handles only what needs it: password encryption and the terminals. Cost: ~5 sec cold start on first launch.
+- **Built-in terminal on top of the system `ssh`.** xterm.js draws it and node-pty runs the real `ssh` binary, so there is no SSH client to maintain and your `~/.ssh/config`, agent and `known_hosts` all apply. Opening in iTerm2 / Terminal.app is still available.
+- **OS-held encryption key over a master password.** There is no extra password to remember or lose. Passwords were stored directly in the keychain through `keytar` until v0.9.37, but a crash inside `keytar` could take the whole app down, so they are now encrypted with `safeStorage`. The app *refuses* to store plaintext — if encryption is unavailable, profile saves return 503.
+- **External-terminal launches are shell-injection-hardened.** *Open in iTerm / Terminal.app* writes the `ssh` command to an executable `.command` file and launches it with `open` (no shell); each argv element is single-quote-escaped (canonical POSIX `'\''`) before it goes into the script, on top of an argv builder that already allowlists every field. *Set up key-based auth* (`ssh-copy-id`) instead passes its command to `osascript` as a positional `argv` argument, never interpolated into the AppleScript source. Both avoid concatenating untrusted bytes into a command line.
 - **127.0.0.1 binding + CSP + origin guards.** Local apps that listen on the loopback are accessible from any other process or browser tab on the same machine. CSP blocks any external loads, and the origin guard rejects cross-site requests.
 
 ---
