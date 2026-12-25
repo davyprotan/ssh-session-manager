@@ -6,6 +6,16 @@ import { getDb } from "./db";
 
 const MAX_ROWS = 5000;
 
+// Each terminal connection writes up to four of these. They get their own lower
+// cap so that heavy terminal use can't push out rarer events such as a profile
+// deletion or a removed host key: those always keep at least 1000 rows.
+const MAX_ROUTINE_ROWS = 4000;
+const ROUTINE_SQL = `event IN (
+  'terminal.open', 'terminal.exit', 'terminal.password_fetched',
+  'terminal.password_injected', 'terminal.autofill_skipped'
+)`;
+const TRIM_MARGIN = 100;
+
 export interface AuditEvent {
   event: string;                  // dotted name e.g. 'profile.delete'
   target_type?: string | null;    // 'profile' | 'session' | 'folder' | 'backup'
@@ -29,13 +39,15 @@ export function audit(e: AuditEvent): void {
     );
 
     // Trim opportunistically (only when over by a margin to avoid every-write churn).
-    const count = db.prepare('SELECT COUNT(*) as n FROM audit_log').get() as { n: number };
-    if (count.n > MAX_ROWS + 100) {
-      db.prepare(`
-        DELETE FROM audit_log WHERE id IN (
-          SELECT id FROM audit_log ORDER BY at DESC, id DESC LIMIT -1 OFFSET ?
-        )
-      `).run(MAX_ROWS);
+    for (const [where, max] of [[ROUTINE_SQL, MAX_ROUTINE_ROWS], ['1', MAX_ROWS]] as const) {
+      const count = db.prepare(`SELECT COUNT(*) as n FROM audit_log WHERE ${where}`).get() as { n: number };
+      if (count.n > max + TRIM_MARGIN) {
+        db.prepare(`
+          DELETE FROM audit_log WHERE id IN (
+            SELECT id FROM audit_log WHERE ${where} ORDER BY at DESC, id DESC LIMIT -1 OFFSET ?
+          )
+        `).run(max);
+      }
     }
   } catch (err) {
     console.warn('audit write failed:', err);

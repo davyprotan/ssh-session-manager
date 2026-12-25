@@ -31,7 +31,7 @@ In scope:
 - The built-in terminal: `electron/pty-manager.js`, `src/components/Terminal.tsx`, `src/lib/prompt-detector.ts` (TS) + `electron/lib/prompt-detector.js` (CJS twin, drift-tested)
 - The encrypted backup format (`src/lib/backup-crypto.ts` — AES-256-GCM + scrypt)
 - The decrypt-attempt rate limiter (`src/lib/rate-limit.ts`)
-- The audit log (`src/lib/audit.ts` + `audit_log` table)
+- The audit log (`src/lib/audit.ts` + `audit_log` table), including the internal route the Electron main process writes terminal events through (`src/app/api/internal/audit/route.ts`, `src/lib/terminal-audit.ts`, `electron/lib/audit-client.js`)
 
 Out of scope:
 
@@ -60,7 +60,10 @@ The app is designed to run **locally** on a single user's machine and bind to `1
   - Per-window concurrent pty cap (`MAX_SESSIONS_PER_WINDOW = 16`) bounds DOS
   - On window-close, all pty's the window owned are killed synchronously, preventing zombie ssh children
   - **Auto-password injection** — when enabled (default), the main process matches recent pty output against a strict prompt detector (`src/lib/prompt-detector.ts`, mirrored in `electron/lib/prompt-detector.js` with a drift-detector test). Passwords are pulled from the OS keychain via the internal-token-guarded `/api/profiles/[id]/internal-secret` endpoint and written to the pty exactly **once per session**. We never auto-fill on MFA / OTP / Duo / YubiKey / yes-no / fingerprint prompts. The audit log records `terminal.password_injected` *events* — never their contents. Turned off via Settings → Built-in terminal → Auto-fill
-- **Audit trail tampering of routine operations** — sensitive ops (profile create/delete, secret reveal, backup export/import/restore, plaintext migration, terminal open/exit, password fetch/inject) are written to a local `audit_log` table
+- **Audit trail tampering of routine operations** — sensitive ops (profile create/delete, secret reveal, backup export/import/restore, plaintext migration, built-in terminal open/exit, password fetch/inject, skipped auto-fill, saved host key removal) are written to a local `audit_log` table, viewable in Settings → Recent activity.
+  - Terminal events come from the Electron main process through an internal-token-guarded route that accepts only a fixed list of events and checks every field. Passwords and terminal output are never recorded; the target's name, exit code, and (for a removed host key) the host and fingerprints are
+  - Logging is best-effort and never blocks or fails a terminal. In particular, quitting the app stops the local server along with any open terminals, so those sessions can have a `terminal.open` with no matching `terminal.exit`
+  - The table keeps about 5000 rows. Routine terminal events are capped at about 4000 of them, so heavy terminal use can't push out all the rarer events
 
 Out of model:
 

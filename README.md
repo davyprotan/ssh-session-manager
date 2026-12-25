@@ -57,7 +57,7 @@ Defense-in-depth across credential storage, IPC, and HTTP boundaries.
 - **No `shell: true`** anywhere in the spawn paths
 
 #### Audit log
-- Every sensitive operation (profile create/delete, secret reveal, backup export/import/restore, plaintext migration) is recorded in a local `audit_log` SQLite table, viewable in **Settings → Recent activity**
+- Every sensitive operation (profile create/delete, secret reveal, backup export/import/restore, plaintext migration, built-in terminal open/exit, password auto-fill, saved host key removal) is recorded in a local `audit_log` SQLite table, viewable in **Settings → Recent activity**
 
 See `src/lib/api-guard.ts`, `src/lib/ssh-command.ts`, `src/lib/validators.ts`, `src/lib/backup-crypto.ts`, `src/lib/rate-limit.ts`, and `src/lib/audit.ts` for the implementations. Test coverage in `src/lib/*.test.ts` (49 tests).
 

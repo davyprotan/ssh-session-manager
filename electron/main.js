@@ -7,6 +7,7 @@ const { spawn } = require('child_process');
 const http = require('http');
 const ptyManager = require('./pty-manager');
 const keychainServer = require('./keychain-server');
+const { createAuditClient } = require('./lib/audit-client');
 
 // Process-level safety nets.
 //
@@ -433,6 +434,7 @@ app.whenReady().then(async () => {
   ptyManager.register({
     appUrl: APP_URL,
     internalToken: INTERNAL_TOKEN,
+    audit: createAuditClient({ appUrl: APP_URL, internalToken: INTERNAL_TOKEN }),
   });
 
   // Server boot sequence.

@@ -19,6 +19,7 @@ const LAST_UPDATE_CHECK_KEY = "ssh-manager-last-update-check";
 const UPDATE_CACHE_KEY = "ssh-manager-update-cache";
 const APP_VERSION = packageJson.version;
 import { toast } from "sonner";
+import { auditDetail } from "@/lib/audit-display";
 
 interface UpdateCheckResult {
   available: boolean;
@@ -129,7 +130,7 @@ export default function SettingsDialog({ open, onClose, onChanged, onOpenSshImpo
   }
 
   async function fetchAudit() {
-    const res = await fetch("/api/audit?limit=50");
+    const res = await fetch("/api/audit?limit=200");
     if (res.ok) setAuditRows(await res.json());
   }
 
@@ -676,7 +677,7 @@ export default function SettingsDialog({ open, onClose, onChanged, onOpenSshImpo
               <div className="flex-1 min-w-0">
                 <p className="text-[14px] font-semibold" style={{ color: "var(--foreground)" }}>Audit log</p>
                 <p className="text-[12px] mt-0.5" style={{ color: "var(--muted-fg)" }}>
-                  {auditOpen ? "Tap to hide" : "Tap to show recent profile changes, password reveals, and backup events"}
+                  {auditOpen ? "Tap to hide" : "Tap to show recent terminal sessions, profile changes, password reveals, and backup events"}
                 </p>
               </div>
             </button>
@@ -684,15 +685,21 @@ export default function SettingsDialog({ open, onClose, onChanged, onOpenSshImpo
               <div className="space-y-1 max-h-64 overflow-y-auto rounded-lg border p-2" style={{ borderColor: "var(--border)" }}>
                 {auditRows.length === 0 ? (
                   <p className="text-[12px] py-2 px-1" style={{ color: "var(--muted-fg)" }}>No events recorded yet.</p>
-                ) : auditRows.map(r => (
-                  <div key={r.id} className="flex items-baseline gap-3 text-[12px] py-1 px-1">
+                ) : auditRows.map(r => {
+                  const detail = auditDetail(r.event, r.details);
+                  return (
+                  <div key={r.id} title={[r.target_label, detail].filter(Boolean).join(" · ") || undefined} className="flex items-baseline gap-3 text-[12px] py-1 px-1">
                     <span className="font-mono shrink-0" style={{ color: "var(--subtle-fg)" }}>{shortTime(r.at)}</span>
                     <span className="font-semibold shrink-0" style={{ color: eventColor(r.event) }}>{r.event}</span>
                     {r.target_label && (
                       <span className="truncate" style={{ color: "var(--muted-fg)" }}>{r.target_label}</span>
                     )}
+                    {detail && (
+                      <span className="truncate" style={{ color: "var(--subtle-fg)" }}>{detail}</span>
+                    )}
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </Section>
@@ -842,7 +849,7 @@ function updateReasonText(reason: string): string {
 
 function eventColor(event: string): string {
   if (event.endsWith(".delete")) return "var(--destructive)";
-  if (event.includes("secret") || event.includes("password_migrated")) return "#fbbf24";
+  if (event.includes("secret") || event.includes("password_migrated") || event === "terminal.host_key_removed") return "#fbbf24";
   if (event.startsWith("backup.")) return "var(--accent)";
   return "var(--foreground)";
 }

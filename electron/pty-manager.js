@@ -60,7 +60,27 @@ let _config = {
   appUrl: 'http://127.0.0.1:3005',
   internalToken: '',
   onPtyData: null,
+  audit: null, // (event, fields) => void, see lib/audit-client.js
 };
+
+/**
+ * Record a terminal event. `meta` is a session's `audit` object. Pass only
+ * fixed, structured details: never terminal output, never a secret. Must not
+ * throw, because callers are in the middle of handling a live terminal.
+ */
+function recordAudit(event, meta, details) {
+  if (typeof _config.audit !== 'function') return;
+  try {
+    _config.audit(event, {
+      target_type: meta.sessionId ? 'session' : meta.profileId ? 'profile' : null,
+      target_id: meta.sessionId ?? meta.profileId ?? null,
+      target_label: meta.sessionLabel,
+      details,
+    });
+  } catch (e) {
+    console.warn(`[pty] audit ${event} failed:`, e?.message || e);
+  }
+}
 
 function internalGet(pathname, { timeoutMs = 5000 } = {}) {
   return new Promise((resolve, reject) => {
@@ -183,16 +203,8 @@ async function maybeAutoInject(handle, session) {
     // injected) are session-final, so we mark the session disabled.
     const isTransient = typeof decision.reason === 'string' && /yes\/no/i.test(decision.reason);
 
-    if (typeof _config.audit === 'function' && !isTransient) {
-      _config.audit('terminal.autofill_skipped', {
-        target_type: 'session',
-        target_id: profile.sessionId,
-        target_label: profile.sessionLabel,
-        details: { reason: decision.reason },
-      });
-    }
-
     if (!isTransient) {
+      recordAudit('terminal.autofill_skipped', profile, { reason: decision.reason });
       session.autoFillState = 'disabled';
     } else {
       // Throw away the recent tail so the next scan doesn't keep matching the
@@ -240,14 +252,7 @@ async function maybeAutoInject(handle, session) {
   session.autoFillState = 'injected';
   session.promptTail = ''; // don't re-trigger on the same tail
 
-  if (typeof _config.audit === 'function') {
-    _config.audit('terminal.password_injected', {
-      target_type: 'session',
-      target_id: profile.sessionId,
-      target_label: profile.sessionLabel,
-      details: { kind: decision.kind },
-    });
-  }
+  recordAudit('terminal.password_injected', profile, { kind: decision.kind });
 }
 
 function killOrphans() {
@@ -340,14 +345,7 @@ function register(config) {
     };
     sessions.set(handle, session);
 
-    if (typeof _config.audit === 'function') {
-      _config.audit('terminal.open', {
-        target_type: plan.sessionId ? 'session' : 'profile',
-        target_id: plan.sessionId ?? plan.profileId ?? null,
-        target_label: plan.sessionLabel,
-        details: { ad_hoc: !plan.sessionId },
-      });
-    }
+    recordAudit('terminal.open', session.audit, { ad_hoc: !plan.sessionId });
 
     wireDataAndExit(handle, session);
     return {
@@ -392,14 +390,7 @@ function register(config) {
     });
 
     ptyProc.onExit(({ exitCode, signal }) => {
-      if (typeof _config.audit === 'function') {
-        _config.audit('terminal.exit', {
-          target_type: session.audit.sessionId ? 'session' : 'profile',
-          target_id: session.audit.sessionId ?? session.audit.profileId ?? null,
-          target_label: session.audit.sessionLabel,
-          details: { exitCode, signal },
-        });
-      }
+      recordAudit('terminal.exit', session.audit, { exitCode, signal });
       const win = BrowserWindow.fromId(session.ownerId);
       if (win && !win.isDestroyed()) {
         const change = exitCode === 255 && !signal ? parseHostKeyChange(session.earlyOutput) : null;
@@ -516,14 +507,9 @@ function register(config) {
     try { await removeHostKey(f.change, f.argv, oldFingerprint); }
     catch (err) { return { ok: false, error: err?.message || String(err) }; }
     hostKeyFailures.delete(handle);
-    if (typeof _config.audit === 'function') {
-      _config.audit('terminal.host_key_removed', {
-        target_type: f.audit.sessionId ? 'session' : 'profile',
-        target_id: f.audit.sessionId ?? f.audit.profileId ?? null,
-        target_label: f.audit.sessionLabel,
-        details: { host: f.change.host, oldFingerprint, newFingerprint: f.change.newFingerprint },
-      });
-    }
+    recordAudit('terminal.host_key_removed', f.audit, {
+      host: f.change.host, oldFingerprint, newFingerprint: f.change.newFingerprint,
+    });
     return { ok: true };
   });
 
