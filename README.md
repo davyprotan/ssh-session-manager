@@ -236,6 +236,7 @@ electron/
 
 .github/workflows/auto-tag.yml  # Tags main when package.json's version changes
 .github/workflows/release.yml   # Tag-driven CI build & GitHub Release publish
+.github/workflows/test.yml      # Tests, type check and lint on pull requests and main
 vitest.config.ts                # Test runner config
 ```
 
