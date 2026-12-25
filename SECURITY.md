@@ -28,7 +28,7 @@ In scope:
 - The OS keychain integration (`src/lib/keychain.ts`) — including the refuse-plaintext-fallback policy
 - The SSH command builder (`src/lib/ssh-command.ts`) and body validators (`src/lib/validators.ts`)
 - The terminal launchers: `src/app/api/connect/route.ts` (executable `.command` script run via `open`, with single-quote-escaped args) and `src/app/api/keys/copy-id/route.ts` (AppleScript `ssh-copy-id` via `osascript`, positional-argv invocation)
-- The built-in terminal: `electron/pty-manager.js`, `src/components/Terminal.tsx`, `src/lib/prompt-detector.ts` (TS) + `electron/lib/prompt-detector.js` (CJS twin, drift-tested)
+- The built-in terminal: `electron/pty-manager.js`, `src/components/Terminal.tsx`, `src/lib/prompt-detector.ts` (TS) + `electron/lib/prompt-detector.js` (CJS twin, drift-tested), and `electron/lib/host-key.js` (removes saved host keys)
 - The encrypted backup format (`src/lib/backup-crypto.ts` — AES-256-GCM + scrypt)
 - The decrypt-attempt rate limiter (`src/lib/rate-limit.ts`)
 - The audit log (`src/lib/audit.ts` + `audit_log` table)
@@ -59,6 +59,7 @@ The app is designed to run **locally** on a single user's machine and bind to `1
   - PTY handles are server-issued opaque integers. The main process keeps a `Map<handle, ownerWindowId>`; every `write`/`resize`/`close` IPC call is rejected if `senderWindow.id !== owner`. A renderer cannot ride another window's pty
   - Per-window concurrent pty cap (`MAX_SESSIONS_PER_WINDOW = 16`) bounds DOS
   - On window-close, all pty's the window owned are killed synchronously, preventing zombie ssh children
+  - **Changed host keys** — terminal output can come from the remote machine, so it is never enough on its own to delete a saved key. The renderer sends only a pty handle and the fingerprint it displayed. The main process checks with `ssh -G` that the host is this connection's target or jump host and that the file is one of its user `known_hosts` files, and refuses if the saved key no longer matches that fingerprint. The new key is never accepted automatically
   - **Auto-password injection** — when enabled (default), the main process matches recent pty output against a strict prompt detector (`src/lib/prompt-detector.ts`, mirrored in `electron/lib/prompt-detector.js` with a drift-detector test). Passwords are pulled from the OS keychain via the internal-token-guarded `/api/profiles/[id]/internal-secret` endpoint and written to the pty exactly **once per session**. We never auto-fill on MFA / OTP / Duo / YubiKey / yes-no / fingerprint prompts. The audit log records `terminal.password_injected` *events* — never their contents. Turned off via Settings → Built-in terminal → Auto-fill
 - **Audit trail tampering of routine operations** — sensitive ops (profile create/delete, secret reveal, backup export/import/restore, plaintext migration, terminal open/exit, password fetch/inject) are written to a local `audit_log` table
 

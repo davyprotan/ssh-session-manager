@@ -15,6 +15,7 @@ When you click Connect, it opens iTerm2 (or Terminal.app as fallback) with the r
 - **Visual profile picker** — when creating a session, profiles appear as cards (not a dropdown). Inline "+ New profile" — no need to switch tabs
 - **Quick Connect** — type a host in the header field (⌘T / Ctrl+Shift+T) and pick how to connect, with no dialog first. Accepts `host`, `host:port` and `user@host`. Also on the empty-tab launcher
 - **Connect without a profile** — choose **Enter credentials** and ssh asks for the password in the terminal; nothing is saved or auto-filled
+- **Changed host keys** — when a host's key no longer matches the saved one, the built-in terminal shows both fingerprints and can remove the old key after you confirm. ssh still asks you to accept the new one
 - **Folders** for organizing sessions, with optional color
 - **Jump host (ProxyJump)** support per session
 - **Per-profile SSH options** — agent forwarding `-A`, compression `-C`, keepalive interval, plus extra `-o Key=Value` flags (allowlisted)
@@ -223,9 +224,13 @@ src/
 
 electron/
 ├── main.js                                # Electron entry — spawns Next, opens BrowserWindow
+├── preload.js                             # Typed bridge exposed to the page
+├── pty-manager.js                         # Built-in terminal: owns the ssh ptys
+├── lib/host-key.js                        # Changed host keys: decides which saved key may be removed
 ├── build/icon.icns                        # App icon
 └── build/entitlements.mac.plist           # Hardened Runtime entitlements
 
+.github/workflows/auto-tag.yml  # Tags main when package.json's version changes
 .github/workflows/release.yml   # Tag-driven CI build & GitHub Release publish
 vitest.config.ts                # Test runner config
 ```
@@ -244,17 +249,20 @@ vitest.config.ts                # Test runner config
 
 ## Releasing a new version
 
-GitHub Actions builds and publishes installers automatically when you push a tag matching `v*`.
+Merging a version change to `main` **is** the release: `auto-tag.yml` creates the `vX.Y.Z` tag and starts `release.yml`, which builds and publishes the installers. Don't tag by hand.
 
-```sh
-# Bump version + commit + tag in one go
-npm version patch   # or minor / major
-git push --follow-tags
-```
+1. On a new branch, bump the version without tagging:
 
-In ~10 minutes, a new GitHub Release appears at `https://github.com/davyprotan/ssh-session-manager/releases/tag/vX.Y.Z` with `.dmg`, `.zip`, and `.exe` assets.
+   ```sh
+   npm version patch --no-git-tag-version   # or minor / major
+   ```
 
-The workflow lives at `.github/workflows/release.yml`.
+2. Add a `## [X.Y.Z] — YYYY-MM-DD` section at the top of `CHANGELOG.md`. It becomes the release notes.
+3. Open a PR and merge it.
+
+Once the builds finish, a new GitHub Release appears at `https://github.com/davyprotan/ssh-session-manager/releases/tag/vX.Y.Z` with `.dmg`, `.zip`, and `.exe` assets.
+
+The Windows build is allowed to fail without blocking the macOS release, so check that the `.exe` is there.
 
 ### To get rid of the Gatekeeper / SmartScreen warnings entirely
 
