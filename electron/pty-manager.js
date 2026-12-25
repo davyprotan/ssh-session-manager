@@ -26,6 +26,7 @@ const { ipcMain, BrowserWindow } = require('electron');
 const http = require('http');
 const { scanForPrompt } = require('./lib/prompt-detector');
 const { diagnoseSpawnFailure } = require('./lib/spawn-diagnostics');
+const { parseHostKeyChange, inspectHostKeyChange, removeHostKey } = require('./lib/host-key');
 
 let nodePty = null;
 function loadPty() {
@@ -45,7 +46,14 @@ const MAX_SESSIONS_PER_WINDOW = 16;
 // appear within a few hundred bytes of the connect handshake.
 const PROMPT_TAIL_BYTES = 4 * 1024;
 
+// A changed host key is reported before login, so it can only be in the first
+// few KB. Anything longer was a real session and is never scanned.
+const HOST_KEY_SCAN_BYTES = 16 * 1024;
+
 let _nextHandle = 1;
+// handle -> { ownerId, argv, audit, change } for sessions that ended because
+// the host key changed. Kept until the renderer closes the handle.
+const hostKeyFailures = new Map();
 const sessions = new Map(); // handle -> { pty, ownerId, audit, ringBytes, autoFillState, promptTail }
 
 let _config = {
@@ -253,6 +261,9 @@ function killOrphans() {
 }
 
 function killAllOwnedBy(windowId) {
+  for (const [handle, f] of hostKeyFailures) {
+    if (f.ownerId === windowId) hostKeyFailures.delete(handle);
+  }
   for (const [handle, s] of sessions) {
     if (s.ownerId === windowId) {
       try { s.pty.kill(); } catch { /* ignore */ }
@@ -324,6 +335,8 @@ function register(config) {
       ringBytes: 0,
       autoFillState: perSessionAutoFill,
       promptTail: '',
+      argv: plan.argv,
+      earlyOutput: '', // null once past HOST_KEY_SCAN_BYTES
     };
     sessions.set(handle, session);
 
@@ -357,6 +370,11 @@ function register(config) {
         session.ringBytes = RING_BUFFER_BYTES;
       }
 
+      if (session.earlyOutput !== null) {
+        session.earlyOutput += data;
+        if (session.earlyOutput.length > HOST_KEY_SCAN_BYTES) session.earlyOutput = null;
+      }
+
       // Maintain a small UTF-8 tail used for prompt detection. Append the
       // chunk's string representation, then truncate to PROMPT_TAIL_BYTES.
       // We use 'utf8' decoding for the tail; xterm gets the raw bytes.
@@ -384,7 +402,14 @@ function register(config) {
       }
       const win = BrowserWindow.fromId(session.ownerId);
       if (win && !win.isDestroyed()) {
-        win.webContents.send(`sshterm:exit:${handle}`, { exitCode, signal });
+        const change = exitCode === 255 && !signal ? parseHostKeyChange(session.earlyOutput) : null;
+        // `sessions` no longer has the handle if the renderer closed it first.
+        if (change && sessions.has(handle)) {
+          hostKeyFailures.set(handle, {
+            ownerId: session.ownerId, argv: session.argv, audit: session.audit, change,
+          });
+        }
+        win.webContents.send(`sshterm:exit:${handle}`, { exitCode, signal, hostKeyChanged: !!change });
       }
       sessions.delete(handle);
     });
@@ -472,7 +497,38 @@ function register(config) {
     catch (err) { return { ok: false, error: `resize failed: ${err?.message || err}` }; }
   });
 
+  // The renderer names only a handle; host, file and argv all come from here.
+  function ownedHostKeyFailure(event, handle) {
+    const f = hostKeyFailures.get(handle);
+    const senderWindow = BrowserWindow.fromWebContents(event.sender);
+    return f && senderWindow && senderWindow.id === f.ownerId ? f : null;
+  }
+
+  ipcMain.handle('sshterm:host-key-info', async (event, { handle }) => {
+    const f = ownedHostKeyFailure(event, handle);
+    if (!f) return { ok: false, error: 'no changed host key for this terminal' };
+    return { ok: true, info: await inspectHostKeyChange(f.change, f.argv) };
+  });
+
+  ipcMain.handle('sshterm:remove-host-key', async (event, { handle, oldFingerprint }) => {
+    const f = ownedHostKeyFailure(event, handle);
+    if (!f) return { ok: false, error: 'no changed host key for this terminal' };
+    try { await removeHostKey(f.change, f.argv, oldFingerprint); }
+    catch (err) { return { ok: false, error: err?.message || String(err) }; }
+    hostKeyFailures.delete(handle);
+    if (typeof _config.audit === 'function') {
+      _config.audit('terminal.host_key_removed', {
+        target_type: f.audit.sessionId ? 'session' : 'profile',
+        target_id: f.audit.sessionId ?? f.audit.profileId ?? null,
+        target_label: f.audit.sessionLabel,
+        details: { host: f.change.host, oldFingerprint, newFingerprint: f.change.newFingerprint },
+      });
+    }
+    return { ok: true };
+  });
+
   ipcMain.handle('sshterm:close', (event, { handle }) => {
+    if (ownedHostKeyFailure(event, handle)) hostKeyFailures.delete(handle);
     const s = sessions.get(handle);
     if (!s) return { ok: true };
     const senderWindow = BrowserWindow.fromWebContents(event.sender);

@@ -32,7 +32,9 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
 import type { Profile } from "@/lib/types";
+import type { HostKeyInfo } from "@/types/sshterm";
 
 const AUTO_FILL_KEY = "ssh-manager-autofill-enabled";
 const COPY_ON_SELECT_KEY = "ssh-manager-copy-on-select";
@@ -138,6 +140,10 @@ export default function Terminal({ target, label, isActive, focusRequest, onExit
   // if the bridge could not associate the connection with a saved profile.
   const [legacyPrompt, setLegacyPrompt] = useState<{ profileId: number | null } | null>(null);
   const [legacyApplying, setLegacyApplying] = useState(false);
+  // Set when ssh refused to connect because the host's saved key differs.
+  const [hostKey, setHostKey] = useState<{ handle: number; info: HostKeyInfo } | null>(null);
+  const [hostKeyConfirm, setHostKeyConfirm] = useState(false);
+  const [hostKeyRemoving, setHostKeyRemoving] = useState(false);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -382,6 +388,8 @@ export default function Terminal({ target, label, isActive, focusRequest, onExit
         try { term.write("\r\n\x1b[2m── reconnecting ──\x1b[0m\r\n"); } catch { /* ignore */ }
       }
       setState({ phase: "connecting" });
+      setHostKey(null);
+      setHostKeyConfirm(false);
 
       await fontsReady;
       if (aborted) return;
@@ -455,6 +463,20 @@ export default function Terminal({ target, label, isActive, focusRequest, onExit
         try {
           term.write(`\r\n\x1b[2m[disconnected — exit ${info.exitCode}${info.signal ? `, signal ${info.signal}` : ""}]\x1b[0m\r\n`);
         } catch { /* ignore */ }
+
+        // Retrying can't fix a changed host key, so skip auto-reconnect and
+        // show both fingerprints with the option to remove the old key.
+        if (!aborted && info.hostKeyChanged) {
+          setState({ phase: "exited", exitCode: info.exitCode, signal: info.signal });
+          bridge.hostKeyInfo(handle).then((r) => {
+            // Ignore a late answer if the user already hit Reconnect.
+            if (aborted || handleRef.current !== handle) return;
+            if (r.ok) setHostKey({ handle, info: r.info });
+            else toast.error(r.error);
+          }).catch(() => { /* window closing */ });
+          onExit?.(info);
+          return;
+        }
 
         // If the failure mode is "modern OpenSSH refused to negotiate with
         // legacy algorithms" (a fixable config issue, not a network blip),
@@ -621,6 +643,22 @@ export default function Terminal({ target, label, isActive, focusRequest, onExit
     }
   }
 
+  async function removeHostKeyAndReconnect() {
+    const oldFingerprint = hostKey?.info.oldFingerprint;
+    if (!hostKey || !oldFingerprint || !window.sshTerm) return;
+    setHostKeyRemoving(true);
+    try {
+      const res = await window.sshTerm.removeHostKey(hostKey.handle, oldFingerprint);
+      if (!res.ok) throw new Error(res.error);
+      reconnectRef.current?.();
+    } catch (e) {
+      setHostKeyConfirm(false);
+      toast.error(e instanceof Error ? e.message : "Failed to remove the old host key");
+    } finally {
+      setHostKeyRemoving(false);
+    }
+  }
+
   return (
     <div className="flex flex-col h-full" style={{ background: "#0d1117" }}>
       {/* Header strip */}
@@ -676,6 +714,55 @@ export default function Terminal({ target, label, isActive, focusRequest, onExit
         </div>
       )}
 
+      {hostKey && (
+        <div role="alert" className="px-3 py-2.5 text-[12px] flex flex-col gap-2 border-t" style={{
+          color: "var(--foreground)",
+          background: "color-mix(in srgb, var(--destructive) 8%, transparent)",
+          borderColor: "color-mix(in srgb, var(--destructive) 20%, transparent)",
+        }}>
+          <div className="flex items-start gap-2">
+            <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" style={{ color: "var(--destructive)" }} />
+            <span className="min-w-0 break-words">
+              <strong>The host key for <span className="font-mono break-words">{hostKey.info.host}</span> has changed.</strong>{" "}
+              The device may have been replaced or reset, or someone may be intercepting the connection.
+              {hostKey.info.blockedReason && <> {hostKey.info.blockedReason}</>}
+            </span>
+          </div>
+          <HostKeyFingerprints info={hostKey.info} />
+          {hostKey.info.canRemove && (
+            <Button variant="destructive" size="sm" className="self-start" onClick={() => setHostKeyConfirm(true)}>
+              Remove old key and reconnect…
+            </Button>
+          )}
+        </div>
+      )}
+
+      <AlertDialog open={hostKeyConfirm && hostKey !== null} onOpenChange={(open) => { if (!open && !hostKeyRemoving) setHostKeyConfirm(false); }}>
+        <AlertDialogContent
+          className="data-[size=default]:sm:max-w-lg"
+          // Back to the terminal, where ssh's yes/no prompt is about to appear.
+          finalFocus={() => containerRef.current?.querySelector("textarea") ?? true}
+        >
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove the old host key?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Only continue if you know why the key for{" "}
+              <span className="font-mono break-words">{hostKey?.info.host}</span>{" "}
+              changed. This removes every saved key for this host. After
+              reconnecting, ssh will ask you to accept the new key: check that
+              its fingerprint is the one you expect.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {hostKey && <HostKeyFingerprints info={hostKey.info} />}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={hostKeyRemoving}>Cancel</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" disabled={hostKeyRemoving} onClick={() => void removeHostKeyAndReconnect()}>
+              {hostKeyRemoving ? "Removing…" : "Remove and reconnect"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <AlertDialog open={legacyPrompt !== null} onOpenChange={(open) => { if (!open) setLegacyPrompt(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -723,6 +810,19 @@ export default function Terminal({ target, label, isActive, focusRequest, onExit
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  );
+}
+
+function HostKeyFingerprints({ info }: { info: HostKeyInfo }) {
+  return (
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[12px]">
+      <dt style={{ color: "var(--muted-fg)" }}>Saved key</dt>
+      <dd className="font-mono break-all select-text">
+        {info.oldFingerprint ? `${info.oldKeyType} ${info.oldFingerprint}` : `Unavailable (${info.file}:${info.line})`}
+      </dd>
+      <dt style={{ color: "var(--muted-fg)" }}>Key sent now</dt>
+      <dd className="font-mono break-all select-text">{info.newKeyType} {info.newFingerprint}</dd>
+    </dl>
   );
 }
 

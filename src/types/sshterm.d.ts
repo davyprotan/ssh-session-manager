@@ -29,7 +29,24 @@ export type CloseResult = OkResult | ErrResult;
 export interface ExitInfo {
   exitCode: number;
   signal: number | null;
+  /** True when ssh refused to connect because the host's saved key differs. */
+  hostKeyChanged?: boolean;
 }
+
+export interface HostKeyInfo {
+  /** Name as filed in known_hosts, e.g. "host" or "[host]:2222". */
+  host: string;
+  file: string;
+  line: number;
+  newKeyType: string;
+  newFingerprint: string;
+  oldKeyType: string | null;
+  oldFingerprint: string | null;
+  canRemove: boolean;
+  /** Why the key can't be removed from here; null when canRemove. */
+  blockedReason: string | null;
+}
+export type HostKeyInfoResult = { ok: true; info: HostKeyInfo } | ErrResult;
 
 export interface SshTermBridge {
   open(opts: {
@@ -56,6 +73,9 @@ export interface SshTermBridge {
   write(handle: number, data: string): Promise<WriteResult>;
   resize(handle: number, cols: number, rows: number): Promise<ResizeResult>;
   close(handle: number): Promise<CloseResult>;
+  /** Only valid after an exit with hostKeyChanged, until the handle is closed. */
+  hostKeyInfo(handle: number): Promise<HostKeyInfoResult>;
+  removeHostKey(handle: number, oldFingerprint: string): Promise<OkResult | ErrResult>;
   onData(handle: number, cb: (chunk: Uint8Array) => void): () => void;
   onExit(handle: number, cb: (info: ExitInfo) => void): () => void;
 }
