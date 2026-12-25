@@ -79,6 +79,22 @@ function username(v: unknown): string {
   return u;
 }
 
+/**
+ * Login name stored on a session. Only used without a profile (a profile's
+ * username always wins), so it is dropped when one is set.
+ */
+function sessionUsername(v: unknown, profileId: number | null): string | null {
+  if (profileId != null || v == null) return null;
+  const u = s(v, 256).trim();
+  return u ? username(u) : null;
+}
+
+/** Same, for imported files: an invalid name is dropped instead of failing the import. */
+export function importedSessionUsername(v: unknown, profileId: number | null): string | null {
+  try { return sessionUsername(v, profileId); }
+  catch { return null; }
+}
+
 // Key path — keep permissive but reject obvious metacharacters
 function keyPath(v: unknown): string | null {
   if (v == null || v === '') return null;
@@ -123,13 +139,15 @@ export function parseProfile(body: unknown) {
 export function parseSession(body: unknown) {
   if (!body || typeof body !== 'object') throw new ValidationError('expected object');
   const b = body as Record<string, unknown>;
+  const profileId = id(b.profile_id);
   return {
     name: s(b.name, 128).trim(),
     host: host(b.host),
     port: num(b.port, 1, 65535, 22),
-    profile_id: id(b.profile_id),
+    profile_id: profileId,
     folder_id: id(b.folder_id),
     jump_host: jumpHost(b.jump_host),
+    username: sessionUsername(b.username, profileId),
     tags: arr(b.tags, 20, (x) => s(x, 64)),
     notes: sOpt(b.notes, 4096),
   };

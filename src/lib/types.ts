@@ -59,6 +59,8 @@ export interface Session {
   profile_id: number | null;
   folder_id: number | null;
   jump_host?: string | null;
+  /** Login name when there is no profile. Null = ssh's default. */
+  username?: string | null;
   tags: string;
   notes: string | null;
   last_connected_at: string | null;

@@ -9,7 +9,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Server, Zap, Bookmark, SlidersHorizontal, Loader2 } from "lucide-react";
-import { useHostLaunch, type LaunchRequest } from "@/lib/use-host-launch";
+import { useHostLaunch, type SessionPrefill, type LaunchRequest } from "@/lib/use-host-launch";
 import { ProfileChips, ReachBadge, ManualUserField, MOD_KEY } from "./HostLauncher";
 import { NEW_TAB_SHORTCUT } from "@/lib/shortcuts";
 import type { Profile, Session } from "@/lib/types";
@@ -21,7 +21,7 @@ interface Props {
   focusRequest?: number;
   onQuickConnect: (req: LaunchRequest) => void;
   onSaveAndConnect: (req: LaunchRequest) => Promise<boolean>;
-  onMoreOptions: (prefill: { host: string; port?: number }) => void;
+  onMoreOptions: (prefill: SessionPrefill) => void;
   onNewProfile: () => void;
 }
 
@@ -62,8 +62,8 @@ export default function HeaderHostBar({
   }
 
   function moreOptions() {
-    if (!h.parsed) return;
-    onMoreOptions({ host: h.parsed.host, port: h.parsed.port });
+    if (!h.prefill) return;
+    onMoreOptions(h.prefill);
     done();
   }
 

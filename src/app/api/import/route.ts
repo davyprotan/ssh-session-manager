@@ -6,6 +6,7 @@ import { decryptPayload, isEncryptedEnvelope, type EncryptedEnvelope } from '@/l
 import { looksLikeElecterm, importElecterm, type ElectermFile } from '@/lib/electerm-import';
 import { rateLimit, rateLimitReset } from '@/lib/rate-limit';
 import { audit } from '@/lib/audit';
+import { importedSessionUsername } from '@/lib/validators';
 
 interface ImportFolder { id?: number; name: string; color?: string; sort_order?: number }
 interface ImportProfile {
@@ -18,7 +19,7 @@ interface ImportProfile {
 interface ImportSession {
   id?: number; name: string; host: string; port?: number;
   profile_id?: number | null; folder_id?: number | null;
-  jump_host?: string | null; tags?: string; notes?: string | null;
+  jump_host?: string | null; username?: string | null; tags?: string; notes?: string | null;
 }
 
 export async function POST(req: NextRequest) {
@@ -152,14 +153,16 @@ export async function POST(req: NextRequest) {
     for (const s of body.sessions || []) {
       const existing = db.prepare('SELECT id FROM sessions WHERE name = ? AND host = ?').get(s.name, s.host);
       if (existing) continue;
+      const profileId = s.profile_id != null ? (profileIdMap.get(s.profile_id) ?? null) : null;
       db.prepare(`
-        INSERT INTO sessions (name, host, port, profile_id, folder_id, jump_host, tags, notes)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO sessions (name, host, port, profile_id, folder_id, jump_host, username, tags, notes)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         s.name, s.host, s.port || 22,
-        s.profile_id != null ? (profileIdMap.get(s.profile_id) ?? null) : null,
+        profileId,
         s.folder_id != null ? (folderIdMap.get(s.folder_id) ?? null) : null,
         s.jump_host || null,
+        importedSessionUsername(s.username, profileId),
         s.tags || '[]',
         s.notes || null,
       );

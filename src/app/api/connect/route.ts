@@ -26,6 +26,7 @@ interface SessionRow {
   host: string;
   port: number;
   jump_host?: string;
+  username?: string | null;
   profile_id?: number;
 }
 
@@ -81,6 +82,7 @@ export async function POST(req: NextRequest) {
     host = session.host;
     port = session.port || 22;
     jumpHost = session.jump_host || '';
+    username = session.username || ''; // no profile; a profile's username replaces it below
     const profileId = session.profile_id;
 
     if (profileId) {

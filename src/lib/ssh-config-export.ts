@@ -9,6 +9,8 @@ export interface ExportSession {
   host: string;
   port: number;
   jump_host?: string | null;
+  /** Login name when there is no profile. */
+  username?: string | null;
   profile?: ExportProfile | null;
 }
 
@@ -87,8 +89,9 @@ export function generateSshConfigBlock(
     out.push(`    HostName ${s.host}`);
 
     const p = s.profile;
-    if (p?.username && SAFE_VAL_RE.test(p.username)) {
-      out.push(`    User ${p.username}`);
+    const user = p ? p.username : s.username;
+    if (user && SAFE_VAL_RE.test(user)) {
+      out.push(`    User ${user}`);
     }
     if (s.port && s.port !== 22) {
       out.push(`    Port ${s.port}`);

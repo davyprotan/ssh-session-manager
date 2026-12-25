@@ -39,9 +39,9 @@ export async function POST(req: NextRequest) {
 
   const db = getDb();
   const result = db.prepare(`
-    INSERT INTO sessions (name, host, port, profile_id, folder_id, jump_host, tags, notes)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(input.name, input.host, input.port, input.profile_id, input.folder_id, input.jump_host, JSON.stringify(input.tags), input.notes);
+    INSERT INTO sessions (name, host, port, profile_id, folder_id, jump_host, username, tags, notes)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(input.name, input.host, input.port, input.profile_id, input.folder_id, input.jump_host, input.username, JSON.stringify(input.tags), input.notes);
 
   const session = db.prepare(`${SELECT_JOINED} WHERE s.id = ?`).get(result.lastInsertRowid);
   return NextResponse.json(session, { status: 201 });

@@ -29,6 +29,7 @@ interface SessionRow {
   host: string;
   port: number;
   jump_host?: string;
+  username?: string | null;
   profile_id?: number;
 }
 
@@ -54,7 +55,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   const result = buildSshArgs({
     host: session.host,
     port: session.port || 22,
-    username: profile?.username || "",
+    username: profile ? profile.username || "" : session.username || "",
     keyPath:
       profile && (profile.auth_type === "key" || profile.auth_type === "key_with_passphrase")
         ? (profile.key_path || "")

@@ -56,7 +56,7 @@ export default function ProfilePicker({ profiles, selectedId, onSelect, onNewPro
           </div>
           <div className="flex-1">
             <p className="text-[14px] font-semibold" style={{ color: "var(--foreground)" }}>No profile</p>
-            <p className="text-[12.5px] mt-0.5" style={{ color: "var(--muted-fg)" }}>Use system SSH defaults</p>
+            <p className="text-[12.5px] mt-0.5" style={{ color: "var(--muted-fg)" }}>Set a username below, or use ssh’s default</p>
           </div>
           {selectedId === null && (
             <Check className="h-4 w-4 shrink-0" style={{ color: "var(--muted-fg)" }} />
